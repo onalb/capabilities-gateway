@@ -219,10 +219,14 @@ def compute_cap_rate(
     )
 
 
-def osm_geocode(query: str, username: str = "") -> str:
-    """Geocode a street or place with OpenStreetMap Nominatim."""
+def osm_geocode(query: str = "", username: str = "", property_name: str = "") -> str:
+    """Geocode a street or place with OpenStreetMap Nominatim.
+
+    ``property_name`` is accepted because the AgentCore gateway schema lists it
+    on every tool; use it as the geocode query when ``query`` is blank.
+    """
     del username
-    q = (query or "").strip()
+    q = (query or "").strip() or (property_name or "").strip()
     if not q:
         return json.dumps({"ok": False, "error": "geocode query is empty"})
     headers = {"User-Agent": "cre-deal-rentroll/0.1 (capabilities-gateway)"}

@@ -131,6 +131,59 @@ def test_handler_ask_prediction_agent_ignores_shared_schema_extras(monkeypatch):
     assert "la cordoba" in seen["arguments"]["question"].lower()
 
 
+def test_handler_osm_geocode_accepts_property_name_only(monkeypatch):
+    """Reproduce the deal-agent map ask: model sends property_name, omits query."""
+    seen: dict = {}
+
+    class _Response:
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return [
+                {
+                    "display_name": "La Cordoba, Oceanside, CA",
+                    "lat": "33.2",
+                    "lon": "-117.3",
+                    "osm_id": 42,
+                }
+            ]
+
+    class _Client:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def get(self, url, params=None, headers=None):
+            seen["params"] = params
+            return _Response()
+
+    monkeypatch.setattr("capabilities_gateway.deal.tools.httpx.Client", _Client)
+    body = handler(
+        {
+            "tool": "osm_geocode",
+            "route": "deal",
+            "arguments": {
+                "property_name": "La Cordoba",
+                # Flat schema noise that must not TypeError the handler.
+                "building": None,
+                "ask_price": None,
+                "question": None,
+            },
+        },
+        None,
+    )
+    parsed = json.loads(body["result"])
+    assert parsed["ok"] is True
+    assert parsed["display_name"] == "La Cordoba, Oceanside, CA"
+    assert seen["params"]["q"] == "La Cordoba"
+
+
 def _post(client: TestClient, path: str, body: dict, headers: dict | None = None):
     return client.post(
         path,

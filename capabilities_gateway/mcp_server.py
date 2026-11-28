@@ -220,9 +220,22 @@ def compute_cap_rate(
 
 
 @mcp.tool()
-def osm_geocode(query: str, username: str = "", route: str = "") -> str:
-    """Geocode a street or place."""
-    return _call("osm_geocode", {"query": query, "username": username}, route)
+def osm_geocode(
+    query: str = "",
+    username: str = "",
+    property_name: str = "",
+    route: str = "",
+) -> str:
+    """Geocode a street or place.
+
+    property_name is the place when the model sent it instead of query (AgentCore
+    flat schema). Prefer query when both are set.
+    """
+    return _call(
+        "osm_geocode",
+        {"query": query, "username": username, "property_name": property_name},
+        route,
+    )
 
 
 @mcp.tool()

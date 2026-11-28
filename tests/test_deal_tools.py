@@ -15,6 +15,7 @@ from capabilities_gateway.deal.predict import (
 from capabilities_gateway.deal.tools import (
     ask_prediction_agent,
     compute_income,
+    osm_geocode,
     query_units,
 )
 from capabilities_gateway.deal.vault import put_memory_roll
@@ -141,6 +142,84 @@ def test_income_full_occupancy_uses_vacant_asking():
     assert income["in_place_monthly"] == 2000
     assert income["vacant_asking_monthly"] == 1200.0
     assert income["estimated_full_occupancy_monthly"] == 3200.0
+
+
+def test_osm_geocode_accepts_property_name_when_query_missing(monkeypatch):
+    """AgentCore's flat schema advertises property_name; the model often sends it."""
+    seen: dict = {}
+
+    class _Response:
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return [
+                {
+                    "display_name": "La Cordoba, Somewhere",
+                    "lat": "33.1",
+                    "lon": "-117.2",
+                    "osm_id": 1,
+                }
+            ]
+
+    class _Client:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def get(self, url, params=None, headers=None):
+            seen["params"] = params
+            return _Response()
+
+    monkeypatch.setattr("capabilities_gateway.deal.tools.httpx.Client", _Client)
+    body = json.loads(osm_geocode(property_name="La Cordoba"))
+    assert body["ok"] is True
+    assert body["display_name"] == "La Cordoba, Somewhere"
+    assert seen["params"]["q"] == "La Cordoba"
+
+
+def test_osm_geocode_prefers_query_over_property_name(monkeypatch):
+    seen: dict = {}
+
+    class _Response:
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return [
+                {
+                    "display_name": "Street Address",
+                    "lat": "1.0",
+                    "lon": "2.0",
+                    "osm_id": 2,
+                }
+            ]
+
+    class _Client:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def get(self, url, params=None, headers=None):
+            seen["params"] = params
+            return _Response()
+
+    monkeypatch.setattr("capabilities_gateway.deal.tools.httpx.Client", _Client)
+    body = json.loads(
+        osm_geocode(query="123 Main St", property_name="La Cordoba")
+    )
+    assert body["ok"] is True
+    assert seen["params"]["q"] == "123 Main St"
 
 
 def test_ask_prediction_agent_accepts_building_kwarg(monkeypatch):
