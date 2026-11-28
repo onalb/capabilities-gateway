@@ -91,6 +91,46 @@ def test_handler_rejects_score_gcr():
         raise AssertionError("score_gcr must not be a gateway tool")
 
 
+def test_handler_ask_prediction_agent_ignores_shared_schema_extras(monkeypatch):
+    """Reproduce the deal-agent failure: model sends building from flat schema."""
+    from capabilities_gateway.deal.predict import reset_predict_state
+
+    reset_predict_state()
+    seen: dict = {}
+
+    def fake_call(url, name, arguments, client_name="x"):
+        seen["name"] = name
+        seen["arguments"] = arguments
+        return (
+            "La Cordoba is trained. Please specify which floor plan you'd like "
+            "to inquire about among the following options:\n\n- 0x1 A\n- 1x1 B"
+        )
+
+    monkeypatch.setenv("VACANCY_MCP_URL", "https://vacancy-agent.example.test/mcp")
+    monkeypatch.setattr("capabilities_gateway.deal.forward.call_tool", fake_call)
+    body = handler(
+        {
+            "tool": "ask_prediction_agent",
+            "route": "deal",
+            "arguments": {
+                "building": "La Cordoba",
+                "question": "What occupancy do you predict for La Cordoba?",
+                "username": "ada",
+                # Flat schema noise that must not TypeError the handler.
+                "ask_price": None,
+                "plan": None,
+                "tasks": None,
+            },
+        },
+        None,
+    )
+    parsed = json.loads(body["result"])
+    assert parsed["ok"] is True
+    assert "La Cordoba is trained" in parsed["answer"]
+    assert seen["name"] == "ask_vacancy"
+    assert "la cordoba" in seen["arguments"]["question"].lower()
+
+
 def _post(client: TestClient, path: str, body: dict, headers: dict | None = None):
     return client.post(
         path,

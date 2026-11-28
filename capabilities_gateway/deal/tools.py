@@ -312,6 +312,7 @@ def ask_prediction_agent(
     session_id: str = "",
     username: str = "",
     as_of: str = "",
+    building: str = "",
 ) -> str:
     """Forward a forecast or floor-plan vacancy question to the vacancy app MCP
     tool ask_vacancy.
@@ -320,6 +321,9 @@ def ask_prediction_agent(
     or save, and it never attaches the vault roll: the vacancy app answers
     only from its trained store, exactly as its own UI does. A building with
     no saved fit gets the not-trained reply naming the trained properties.
+
+    ``building`` is accepted because the AgentCore gateway schema lists it on
+    every tool; fold it into ``question`` when the model sent it separately.
     """
     from capabilities_gateway.deal.predict import (
         building_phrase,
@@ -328,6 +332,15 @@ def ask_prediction_agent(
         user_named_property,
         vault_facts,
     )
+
+    asked = (question or "").strip()
+    named = (building or "").strip()
+    if named and named.lower() not in asked.lower():
+        asked = (
+            f"What occupancy do you predict for {named}?"
+            if not asked
+            else asked.rstrip(" ?") + f" for {named}?"
+        )
 
     ctx = None
     trained = ""
@@ -339,13 +352,13 @@ def ask_prediction_agent(
             # Only when the ask is about THIS vault roll (or names no building)
             # does the saved-fit check steer the prompt; a different building
             # always goes through the load_fit / not-trained instruction.
-            spoken = building_phrase(question or "")
-            if not spoken or user_named_property(question or "", ctx["property_name"]):
+            spoken = building_phrase(asked) or named
+            if not spoken or user_named_property(asked, ctx["property_name"]):
                 label = display_building_label(ctx["property_name"], spoken)
                 trained = _trained_property(label) or _trained_property(ctx["property_name"])
         result = forecast(
             username,
-            question,
+            asked,
             horizon_months=int(horizon_months or 12),
             vault=ctx,
             session_id=session_id,

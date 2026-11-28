@@ -143,6 +143,51 @@ def test_income_full_occupancy_uses_vacant_asking():
     assert income["estimated_full_occupancy_monthly"] == 3200.0
 
 
+def test_ask_prediction_agent_accepts_building_kwarg(monkeypatch):
+    """AgentCore's flat schema advertises building; the model often sends it."""
+    reset_predict_state()
+    seen: dict = {}
+
+    def fake_call(url, name, arguments, client_name="x"):
+        seen["arguments"] = arguments
+        return "La Cordoba is trained. Please specify which floor plan."
+
+    monkeypatch.setenv("VACANCY_MCP_URL", "https://vacancy-agent.example.test/mcp")
+    monkeypatch.setattr("capabilities_gateway.deal.forward.call_tool", fake_call)
+    body = json.loads(
+        ask_prediction_agent(
+            building="La Cordoba",
+            question="What occupancy do you predict for La Cordoba?",
+            horizon_months=12,
+            username="ada",
+        )
+    )
+    assert body["ok"] is True
+    assert "La Cordoba" in body["answer"]
+    assert "la cordoba" in seen["arguments"]["question"].lower()
+
+
+def test_ask_prediction_agent_folds_building_into_question(monkeypatch):
+    reset_predict_state()
+    seen: dict = {}
+
+    def fake_call(url, name, arguments, client_name="x"):
+        seen["arguments"] = arguments
+        return "ok"
+
+    monkeypatch.setenv("VACANCY_MCP_URL", "https://vacancy-agent.example.test/mcp")
+    monkeypatch.setattr("capabilities_gateway.deal.forward.call_tool", fake_call)
+    body = json.loads(
+        ask_prediction_agent(
+            building="La Cordoba",
+            question="What occupancy do you predict?",
+            username="",
+        )
+    )
+    assert body["ok"] is True
+    assert "for La Cordoba" in seen["arguments"]["question"]
+
+
 def test_ask_prediction_agent_posts_vacancy_ask_vacancy(monkeypatch):
     reset_predict_state()
     seen: dict = {}

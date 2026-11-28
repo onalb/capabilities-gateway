@@ -263,12 +263,14 @@ def ask_prediction_agent(
     session_id: str = "",
     username: str = "",
     as_of: str = "",
+    building: str = "",
     roll: dict | None = None,
     route: str = "",
 ) -> str:
     """Forecast occupancy or floor-plan vacancy. Forwards to the vacancy app MCP tool ask_vacancy.
 
-    question is the user text. Reuse session_id on a follow-up. This tool does
+    question is the user text. Reuse session_id on a follow-up. building is the
+    property name when the model sent it as a separate field. This tool does
     not parse, fit, or save. The vacancy app answers from its trained store
     only — a building with no saved fit gets its not-trained reply.
     """
@@ -281,6 +283,7 @@ def ask_prediction_agent(
                 "session_id": session_id,
                 "username": username,
                 "as_of": as_of,
+                "building": building,
             },
             roll,
         ),

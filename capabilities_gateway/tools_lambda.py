@@ -16,7 +16,8 @@ to that app from this handler.
 
 from __future__ import annotations
 
-from typing import Any
+import inspect
+from typing import Any, Callable
 
 from capabilities_gateway.checklist import apply_checklist
 from capabilities_gateway.deal import tools as deal_tools
@@ -27,6 +28,25 @@ from capabilities_gateway.vacancy_math.tools import VACANCY_TOOL_NAMES
 _CHECKLIST = frozenset(
     {"create_plan", "update_plan", "update_plan_status", "reflection"}
 )
+
+
+def _accepted_kwargs(fn: Callable[..., Any], arguments: dict[str, Any]) -> dict[str, Any]:
+    """Keep only parameters the tool function accepts.
+
+    The AgentCore gateway advertises one flat schema for every tool, so the
+    model can send fields that belong to a different tool (e.g. ``building``
+    on ``ask_prediction_agent``). Passing those through as ``**arguments``
+    raises TypeError and AgentCore surfaces it as an internal error.
+    """
+    signature = inspect.signature(fn)
+    if any(param.kind == param.VAR_KEYWORD for param in signature.parameters.values()):
+        return dict(arguments)
+    allowed = {
+        name
+        for name, param in signature.parameters.items()
+        if param.kind in (param.POSITIONAL_OR_KEYWORD, param.KEYWORD_ONLY)
+    }
+    return {key: value for key, value in arguments.items() if key in allowed}
 
 
 def handler(event: dict[str, Any], context: object) -> dict[str, Any]:
@@ -92,7 +112,9 @@ def dispatch(name: str, arguments: dict[str, Any], route: str = "") -> Any:
             raise ValueError("checklist route must be deal or vacancy")
         return apply_checklist(route, name, arguments)
     if name in DEAL_TOOL_NAMES:
-        return getattr(deal_tools, name)(**arguments)
+        fn = getattr(deal_tools, name)
+        return fn(**_accepted_kwargs(fn, arguments))
     if name in VACANCY_TOOL_NAMES:
-        return getattr(vacancy_tools, name)(**arguments)
+        fn = getattr(vacancy_tools, name)
+        return fn(**_accepted_kwargs(fn, arguments))
     raise ValueError(f"unknown tool: {name}")
