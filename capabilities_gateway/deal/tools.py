@@ -199,7 +199,12 @@ def compute_cap_rate(
     username: str = "",
     as_of: str = "",
 ) -> str:
-    """Implied cap = NOI / ask. Uses annualized income when NOI was not passed."""
+    """Implied cap = NOI / ask. Uses annualized income when NOI was not passed.
+
+    Model-supplied ``noi`` is only trusted when it is on annual scale relative to
+    in-place income (not monthly, not monthly×10). The deal harness also strips
+    noi unless this turn's compute_noi returned the same figure.
+    """
     del as_of
     roll = _roll(username)
     if roll is None:
@@ -207,14 +212,29 @@ def compute_cap_rate(
     if ask_price <= 0:
         return json.dumps({"ok": False, "error": "ask_price must be positive"})
     income = roll.in_place_monthly * 12
-    basis = float(noi) if noi is not None else income
+    trusted = None
+    if noi is not None:
+        try:
+            offered = float(noi)
+        except (TypeError, ValueError):
+            offered = None
+        # Reject monthly-scale or monthly×10 spoofs; accept ~annual NOI.
+        if offered is not None and income > 0:
+            ratio = offered / income
+            if 0.25 <= ratio <= 1.25:
+                trusted = offered
+    basis = float(trusted) if trusted is not None else income
     return json.dumps(
         {
             "ask_price": ask_price,
             "basis": round(basis, 2),
             "implied_cap": round(basis / ask_price, 6),
-            "implied_on_income": noi is None,
-            "note": "NOI incomplete — cap uses in-place income" if noi is None else "cap uses NOI",
+            "implied_on_income": trusted is None,
+            "note": (
+                "NOI incomplete — cap uses in-place income"
+                if trusted is None
+                else "cap uses NOI"
+            ),
         }
     )
 
