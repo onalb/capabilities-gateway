@@ -204,6 +204,23 @@ def test_update_plan_seeds_checklist_when_empty_on_deal_route(client):
     ]
 
 
+def test_create_plan_rejects_empty_or_non_tool_tasks(client):
+    empty = _body(client, "deal", "create_plan", {"tasks": ""})
+    assert empty["ok"] is False
+    assert empty["rejected"] is True
+    assert empty["reason"] == "empty_tasks"
+    assert empty["checklist"] == []
+    junk = _body(
+        client,
+        "deal",
+        "create_plan",
+        {"tasks": "", "property_name": "La Cordoba", "ask_price": 12_000_000},
+    )
+    assert junk["ok"] is False
+    assert junk["rejected"] is True
+    assert junk["checklist"] == []
+
+
 def test_update_plan_empty_tasks_with_no_checklist_still_rejected(client):
     blocked = _body(
         client,

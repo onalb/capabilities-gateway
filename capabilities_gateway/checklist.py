@@ -652,10 +652,28 @@ def _create(route_tools: frozenset[str], tasks: Any, previous: list[dict[str, st
             hint=hint,
         )
     items = parse_task_items(tasks, route_tools)
+    if not items:
+        hint = (
+            "create_plan requires `tasks` as a numbered list of work tools, e.g. "
+            "1. [in_progress] osm_geocode  2. [pending] query_units. "
+            "Do not pass property_name, ask_price, or other vault fields."
+        )
+        return _envelope(
+            ok=False,
+            rejected=True,
+            checklist=[],
+            reason="empty_tasks",
+            text=hint,
+            hint=hint,
+            plan="",
+            log="",
+            diff=checklist_diff([], []),
+            changed=False,
+        )
     diff = checklist_diff([], items)
     plan = format_checklist(items)
     log = plan_log_message(items, diff, tool="create_plan")
-    text = f"Plan stored (initial checklist):\n{plan}" if plan else "Plan stored (empty checklist)."
+    text = f"Plan stored (initial checklist):\n{plan}"
     return _envelope(
         ok=True,
         rejected=False,
