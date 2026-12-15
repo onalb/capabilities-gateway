@@ -165,10 +165,14 @@ def _split_status(text: str) -> tuple[str | None, str]:
     return found, _norm_task_text(blob)
 
 
+_OPERATOR_TAG = re.compile(r"\s*\((?:MCP|tool|skill|LLM)\)\s*", re.I)
+
+
 def _task_item(text: Any, status: Any = None) -> dict[str, str] | None:
     raw = str(text or "").strip()
     stripped = _BULLET_PREFIX.sub("", _NUM_PREFIX.sub("", raw))
     tagged, body = _split_status(stripped)
+    body = _OPERATOR_TAG.sub(" ", body or "").strip()
     if not body:
         return None
     explicit = None
