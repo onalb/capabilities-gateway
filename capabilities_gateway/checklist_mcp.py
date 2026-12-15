@@ -21,13 +21,14 @@ def mount_checklist_tools(mcp: Any) -> None:
         last_work_tool: str = "",
         last_work_status: str = "",
         ran_ok: list[str] | None = None,
+        ran_error: list[str] | None = None,
         status_since_work: bool = False,
         route: str = "",
     ) -> dict:
         """Store this turn's checklist once. A second call is rejected.
 
-        The app sends checklist, last_work_tool, and last_work_status.
-        This server does not keep the checklist.
+        The app sends checklist, last_work_tool, last_work_status, ran_ok,
+        and ran_error. This server does not keep the checklist.
         """
         return call_tool(
             "create_plan",
@@ -37,6 +38,7 @@ def mount_checklist_tools(mcp: Any) -> None:
                 "last_work_tool": last_work_tool,
                 "last_work_status": last_work_status,
                 "ran_ok": ran_ok,
+                "ran_error": ran_error,
                 "status_since_work": status_since_work,
             },
             route=route,
@@ -49,6 +51,7 @@ def mount_checklist_tools(mcp: Any) -> None:
         last_work_tool: str = "",
         last_work_status: str = "",
         ran_ok: list[str] | None = None,
+        ran_error: list[str] | None = None,
         status_since_work: bool = False,
         route: str = "",
     ) -> dict:
@@ -65,6 +68,7 @@ def mount_checklist_tools(mcp: Any) -> None:
                 "last_work_tool": last_work_tool,
                 "last_work_status": last_work_status,
                 "ran_ok": ran_ok,
+                "ran_error": ran_error,
                 "status_since_work": status_since_work,
             },
             route=route,
@@ -77,6 +81,7 @@ def mount_checklist_tools(mcp: Any) -> None:
         last_work_tool: str = "",
         last_work_status: str = "",
         ran_ok: list[str] | None = None,
+        ran_error: list[str] | None = None,
         status_since_work: bool = False,
         route: str = "",
     ) -> dict:
@@ -84,6 +89,7 @@ def mount_checklist_tools(mcp: Any) -> None:
 
         status_since_work is true when this turn already called
         update_plan_status and no work tool has run since that call.
+        Terminal tags are evidence-backed via ran_ok / ran_error.
         """
         return call_tool(
             "update_plan_status",
@@ -93,6 +99,7 @@ def mount_checklist_tools(mcp: Any) -> None:
                 "last_work_tool": last_work_tool,
                 "last_work_status": last_work_status,
                 "ran_ok": ran_ok,
+                "ran_error": ran_error,
                 "status_since_work": status_since_work,
             },
             route=route,
@@ -106,6 +113,7 @@ def mount_checklist_tools(mcp: Any) -> None:
         last_work_tool: str = "",
         last_work_status: str = "",
         ran_ok: list[str] | None = None,
+        ran_error: list[str] | None = None,
         status_since_work: bool = False,
         route: str = "",
     ) -> dict:
@@ -122,6 +130,7 @@ def mount_checklist_tools(mcp: Any) -> None:
                 "last_work_tool": last_work_tool,
                 "last_work_status": last_work_status,
                 "ran_ok": ran_ok,
+                "ran_error": ran_error,
                 "status_since_work": status_since_work,
             },
             route=route,

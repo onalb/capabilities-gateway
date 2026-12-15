@@ -3,10 +3,12 @@
 The app holds the rows. Each call sends the current checklist plus the last
 work tool and returns the next checklist. Nothing is stored here.
 
-`ran_ok` and `status_since_work` are harness fields the app computes from this
-turn's traces. The model does not type them. They exist so a stateless call
-can keep the deal rules: untagged status inference after every successful work
-tool, and a second update_plan_status with no intervening work tool.
+`ran_ok`, `ran_error`, and `status_since_work` are harness fields the app
+computes from this turn's traces. The model does not type them. They exist so
+a stateless call can keep the rules: untagged status inference after every
+successful work tool, a second update_plan_status with no intervening work
+tool, and evidence-backed [completed]/[incomplete] tags (no terminal
+status without a matching attempt this turn).
 """
 
 from __future__ import annotations
@@ -543,16 +545,34 @@ def _consecutive_text(next_work: str, all_terminal: bool) -> str:
     )
 
 
-def _ran_ok(arguments: dict[str, Any], last_work_tool: str, last_work_status: str, work_tools: frozenset[str]) -> set[str]:
-    raw = arguments.get("ran_ok")
+def _tool_name_set(raw: Any, work_tools: frozenset[str]) -> set[str]:
     names: set[str] = set()
     if isinstance(raw, (list, tuple, set)):
         for item in raw:
             name = str(item or "").strip()
             if name in work_tools:
                 names.add(name)
-        return names
+    return names
+
+
+def _ran_ok(arguments: dict[str, Any], last_work_tool: str, last_work_status: str, work_tools: frozenset[str]) -> set[str]:
+    # None means the MCP wrapper defaulted the field — fall back to last_work_*.
+    # An explicit [] means the harness reported no successful work tools.
+    if arguments.get("ran_ok") is not None:
+        return _tool_name_set(arguments.get("ran_ok"), work_tools)
+    names: set[str] = set()
     if last_work_tool in work_tools and last_work_status != "error":
+        names.add(last_work_tool)
+    return names
+
+
+def _ran_error(
+    arguments: dict[str, Any], last_work_tool: str, last_work_status: str, work_tools: frozenset[str]
+) -> set[str]:
+    if arguments.get("ran_error") is not None:
+        return _tool_name_set(arguments.get("ran_error"), work_tools)
+    names: set[str] = set()
+    if last_work_tool in work_tools and last_work_status == "error":
         names.add(last_work_tool)
     return names
 
@@ -564,75 +584,62 @@ def _work_status(value: Any) -> str:
     return ""
 
 
-def apply_checklist(route: str, name: str, arguments: dict[str, Any] | None) -> dict[str, Any]:
-    """Run one checklist tool. `route` is deal or vacancy."""
-    args = dict(arguments or {})
-    route_name = "vacancy" if route == "vacancy" else "deal"
-    work_tools = work_tools_for(route_name)
-    map_phrases = route_name == "deal"
-    checklist = _coerce_checklist(args.get("checklist"), work_tools)
-    last_work_tool = str(args.get("last_work_tool") or "").strip()
-    last_work_status = _work_status(args.get("last_work_status"))
-    ran_ok = _ran_ok(args, last_work_tool, last_work_status, work_tools)
-    status_since_work = bool(args.get("status_since_work"))
-    if name == "create_plan":
-        return _create_plan(args.get("tasks"), checklist)
-    if name == "update_plan":
-        return _update_plan(
-            args.get("tasks"),
-            checklist,
-            work_tools,
-            route_name=route_name,
-        )
-    if name == "update_plan_status":
-        return _update_plan_status(
-            args.get("tasks"),
-            checklist,
-            work_tools,
-            map_phrases=map_phrases,
-            ran_ok=ran_ok,
-            status_since_work=status_since_work,
-        )
-    if name == "reflection":
-        return _reflection(args.get("analysis"), args.get("need_replan"), checklist)
-    return _envelope(
-        ok=False,
-        rejected=True,
-        checklist=checklist,
-        reason="unknown_tool",
-        text=f"Unknown checklist tool: {name}",
-        plan=format_checklist(checklist),
-    )
+def _enforce_terminal_evidence(
+    previous: list[dict[str, str]],
+    items: list[dict[str, str]],
+    work_tools: frozenset[str],
+    *,
+    map_phrases: bool,
+    ran_ok: set[str],
+    ran_error: set[str],
+) -> tuple[list[dict[str, str]], list[str]]:
+    """Coerce illegal [completed]/[incomplete] tags using harness evidence.
 
-
-def _create_plan(tasks: Any, previous: list[dict[str, str]]) -> dict[str, Any]:
-    if previous:
-        plan = format_checklist(previous)
-        hint = (
-            "Checklist already exists. Use update_plan_status for statuses, "
-            "or update_plan to replace the list — do not call create_plan again."
-        )
-        text = f"{hint}\n{plan}" if plan else hint
-        return _envelope(
-            ok=False,
-            rejected=True,
-            checklist=previous,
-            reason="already_exists",
-            text=text,
-            plan=plan,
-            log="",
-            diff=checklist_diff(previous, previous),
-            changed=False,
-            hint=hint,
-        )
-    items = parse_task_items(tasks, DEAL_WORK_TOOLS | VACANCY_WORK_TOOLS)
-    # Parse with both menus so a caller that has not selected a route still
-    # splits joined names. The route-specific parser below replaces this.
-    return _create_plan_parsed(tasks, previous)
-
-
-def _create_plan_parsed(tasks: Any, previous: list[dict[str, str]]) -> dict[str, Any]:
-    raise AssertionError("replaced")
+    - [completed] only when the mapped work tool is in ran_ok
+    - failed tool marked [completed] → [incomplete]
+    - [incomplete] only when the tool was attempted (ran_ok or ran_error)
+    - open rows whose tool is only in ran_error → [incomplete]
+    """
+    prev_by_key = {_task_key(item["text"]): item for item in previous}
+    attempted = ran_ok | ran_error
+    hints: list[str] = []
+    out: list[dict[str, str]] = []
+    for item in items:
+        text = str(item.get("text") or "")
+        status = str(item.get("status") or "pending")
+        label = _tool_or_item_label(text, work_tools, map_phrases=map_phrases)
+        prev = prev_by_key.get(_task_key(text)) or {}
+        prev_status = str(prev.get("status") or "pending")
+        if label not in work_tools:
+            out.append({"text": text, "status": status})
+            continue
+        if status == "completed":
+            if label in ran_ok:
+                out.append({"text": text, "status": "completed"})
+            elif label in ran_error:
+                out.append({"text": text, "status": "incomplete"})
+                hints.append(f"{label}: completed→incomplete (tool error)")
+            elif prev_status == "completed":
+                out.append({"text": text, "status": "completed"})
+            else:
+                keep = prev_status if prev_status in _TASK_STATUSES else "pending"
+                out.append({"text": text, "status": keep})
+                hints.append(f"{label}: completed refused (not ran_ok); kept {keep}")
+            continue
+        if status == "incomplete":
+            if label in attempted or prev_status == "incomplete":
+                out.append({"text": text, "status": "incomplete"})
+            else:
+                keep = prev_status if prev_status in _TASK_STATUSES else "pending"
+                out.append({"text": text, "status": keep})
+                hints.append(f"{label}: incomplete refused (not attempted); kept {keep}")
+            continue
+        if status not in _TERMINAL_STATUSES and label in ran_error and label not in ran_ok:
+            out.append({"text": text, "status": "incomplete"})
+            hints.append(f"{label}: {status}→incomplete (tool error)")
+            continue
+        out.append({"text": text, "status": status})
+    return out, hints
 
 
 def _create(route_tools: frozenset[str], tasks: Any, previous: list[dict[str, str]]) -> dict[str, Any]:
@@ -768,6 +775,7 @@ def _update_plan_status(
     *,
     map_phrases: bool,
     ran_ok: set[str],
+    ran_error: set[str],
     status_since_work: bool,
 ) -> dict[str, Any]:
     if not previous:
@@ -809,12 +817,8 @@ def _update_plan_status(
         matched = sum(1 for item in previous if _task_key(item["text"]) in incoming_keys)
     else:
         items, matched = apply_status_updates(previous, incoming)
-    diff = checklist_diff(previous, items)
     if not matched and incoming:
-        diff = {**diff, "replaced_ignored": True}
-    plan = format_checklist(items)
-    log = plan_log_message(items, diff, tool="update_plan_status")
-    if not matched and incoming:
+        plan = format_checklist(previous)
         text = (
             "Kept original checklist (incoming items did not match). "
             "Use update_plan_status with the same items and new statuses — "
@@ -827,13 +831,31 @@ def _update_plan_status(
             checklist=previous,
             reason="new_list",
             text=text,
-            plan=format_checklist(previous),
-            log=log,
-            diff=diff,
+            plan=plan,
+            log=plan_log_message(
+                previous, {**checklist_diff(previous, items), "replaced_ignored": True},
+                tool="update_plan_status",
+            ),
+            diff={**checklist_diff(previous, items), "replaced_ignored": True},
             changed=False,
             matched=matched,
             hint="Call update_plan to write a new plan.",
         )
+    items, coerced = _enforce_terminal_evidence(
+        previous,
+        items,
+        work_tools,
+        map_phrases=map_phrases,
+        ran_ok=ran_ok,
+        ran_error=ran_error,
+    )
+    diff = checklist_diff(previous, items)
+    plan = format_checklist(items)
+    log = plan_log_message(items, diff, tool="update_plan_status")
+    hint = ""
+    if coerced:
+        hint = "Status evidence: " + "; ".join(coerced)
+        log = f"{log}\n{hint}"
     text = f"Plan updated:\n{log}" if diff["changed"] else log
     return _envelope(
         ok=True,
@@ -846,6 +868,8 @@ def _update_plan_status(
         diff=diff,
         changed=bool(diff["changed"]),
         matched=matched,
+        hint=hint,
+        coerced=coerced,
     )
 
 
@@ -879,6 +903,7 @@ def apply_checklist(route: str, name: str, arguments: dict[str, Any] | None) -> 
     last_work_tool = str(args.get("last_work_tool") or "").strip()
     last_work_status = _work_status(args.get("last_work_status"))
     ran_ok = _ran_ok(args, last_work_tool, last_work_status, work_tools)
+    ran_error = _ran_error(args, last_work_tool, last_work_status, work_tools)
     status_since_work = bool(args.get("status_since_work"))
     if name == "create_plan":
         return _create(work_tools, args.get("tasks"), checklist)
@@ -896,6 +921,7 @@ def apply_checklist(route: str, name: str, arguments: dict[str, Any] | None) -> 
             work_tools,
             map_phrases=map_phrases,
             ran_ok=ran_ok,
+            ran_error=ran_error,
             status_since_work=status_since_work,
         )
     if name == "reflection":

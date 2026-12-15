@@ -20,7 +20,8 @@ def _body(client, path: str, name: str, arguments: dict) -> dict:
 
 
 def _pair(path: str) -> tuple[str, str, str]:
-    if path.endswith("/deal"):
+    route = "vacancy" if str(path).endswith("vacancy") else "deal"
+    if route == "deal":
         return (
             "1. [in_progress] query_units\n2. [pending] compute_income",
             "query_units",
@@ -96,11 +97,7 @@ def test_update_keeps_completed_rows_and_demotes_terminal_new_rows(client, path)
 
 @pytest.mark.parametrize("path", ROUTES)
 def test_status_rejected_with_no_prior_work_tool(client, path):
-    """A second status call with no intervening work tool is rejected.
-
-    The first status call is still allowed when no work tool has run. That is
-    the deal rule. The app reports it with status_since_work.
-    """
+    """A second status call with no intervening work tool is rejected."""
     tasks, first, second = _pair(path)
     created = _body(client, path, "create_plan", {"tasks": tasks})
     first_status = _body(
@@ -110,8 +107,9 @@ def test_status_rejected_with_no_prior_work_tool(client, path):
         {
             "tasks": f"1. [completed] {first}\n2. [in_progress] {second}",
             "checklist": created["checklist"],
-            "last_work_tool": "",
-            "last_work_status": "",
+            "last_work_tool": first,
+            "last_work_status": "ok",
+            "ran_ok": [first],
             "status_since_work": False,
         },
     )
@@ -124,8 +122,9 @@ def test_status_rejected_with_no_prior_work_tool(client, path):
         {
             "tasks": f"1. [completed] {first}\n2. [completed] {second}",
             "checklist": first_status["checklist"],
-            "last_work_tool": "",
-            "last_work_status": "",
+            "last_work_tool": first,
+            "last_work_status": "ok",
+            "ran_ok": [first],
             "status_since_work": True,
         },
     )
@@ -134,6 +133,102 @@ def test_status_rejected_with_no_prior_work_tool(client, path):
     assert blocked["reason"] == "consecutive_status"
     assert blocked["checklist"] == first_status["checklist"]
     assert "update_plan_status" in blocked["text"]
+
+
+@pytest.mark.parametrize("path", ROUTES)
+def test_completed_without_attempt_is_refused(client, path):
+    tasks, first, second = _pair(path)
+    created = _body(client, path, "create_plan", {"tasks": tasks})
+    body = _body(
+        client,
+        path,
+        "update_plan_status",
+        {
+            "tasks": f"1. [completed] {first}\n2. [in_progress] {second}",
+            "checklist": created["checklist"],
+            "last_work_tool": "",
+            "last_work_status": "",
+            "ran_ok": [],
+            "ran_error": [],
+            "status_since_work": False,
+        },
+    )
+    assert body["ok"] is True
+    assert body["checklist"][0]["status"] == "in_progress"
+    assert body["checklist"][1]["status"] == "in_progress"
+    assert any("completed refused" in h for h in body.get("coerced") or [])
+
+
+@pytest.mark.parametrize("path", ROUTES)
+def test_failed_tool_completed_becomes_incomplete(client, path):
+    tasks, first, second = _pair(path)
+    created = _body(client, path, "create_plan", {"tasks": tasks})
+    body = _body(
+        client,
+        path,
+        "update_plan_status",
+        {
+            "tasks": f"1. [completed] {first}\n2. [in_progress] {second}",
+            "checklist": created["checklist"],
+            "last_work_tool": first,
+            "last_work_status": "error",
+            "ran_ok": [],
+            "ran_error": [first],
+            "status_since_work": False,
+        },
+    )
+    assert body["ok"] is True
+    assert body["checklist"][0]["status"] == "incomplete"
+    assert body["checklist"][1]["status"] == "in_progress"
+    assert any("completed→incomplete" in h for h in body.get("coerced") or [])
+
+
+@pytest.mark.parametrize("path", ROUTES)
+def test_incomplete_before_attempt_is_refused(client, path):
+    tasks, first, second = _pair(path)
+    created = _body(client, path, "create_plan", {"tasks": tasks})
+    # First tool failed; model wrongly marks the next pending tool incomplete.
+    body = _body(
+        client,
+        path,
+        "update_plan_status",
+        {
+            "tasks": f"1. [incomplete] {first}\n2. [incomplete] {second}",
+            "checklist": created["checklist"],
+            "last_work_tool": first,
+            "last_work_status": "error",
+            "ran_ok": [],
+            "ran_error": [first],
+            "status_since_work": False,
+        },
+    )
+    assert body["ok"] is True
+    assert body["checklist"][0]["status"] == "incomplete"
+    assert body["checklist"][1]["status"] == "pending"
+    assert any(f"{second}: incomplete refused" in h for h in body.get("coerced") or [])
+
+
+@pytest.mark.parametrize("path", ROUTES)
+def test_open_failed_tool_auto_incomplete(client, path):
+    tasks, first, second = _pair(path)
+    created = _body(client, path, "create_plan", {"tasks": tasks})
+    body = _body(
+        client,
+        path,
+        "update_plan_status",
+        {
+            "tasks": f"1. [in_progress] {first}\n2. [pending] {second}",
+            "checklist": created["checklist"],
+            "last_work_tool": first,
+            "last_work_status": "error",
+            "ran_ok": [],
+            "ran_error": [first],
+            "status_since_work": False,
+        },
+    )
+    assert body["ok"] is True
+    assert body["checklist"][0]["status"] == "incomplete"
+    assert body["checklist"][1]["status"] == "pending"
 
 
 @pytest.mark.parametrize("path", ROUTES)
