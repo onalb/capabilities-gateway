@@ -337,6 +337,7 @@ def ask_prediction_agent(
     username: str = "",
     as_of: str = "",
     building: str = "",
+    plan: str = "",
 ) -> str:
     """Forward a forecast or floor-plan vacancy question to the vacancy app MCP
     tool ask_vacancy.
@@ -346,8 +347,9 @@ def ask_prediction_agent(
     only from its trained store, exactly as its own UI does. A building with
     no saved fit gets the not-trained reply naming the trained properties.
 
-    ``building`` is accepted because the AgentCore gateway schema lists it on
-    every tool; fold it into ``question`` when the model sent it separately.
+    ``building`` and ``plan`` are accepted because the AgentCore gateway schema
+    lists them on every tool; fold each into ``question`` when the model sent
+    them separately so the vacancy agent scores instead of re-asking.
     """
     from capabilities_gateway.deal.predict import (
         building_phrase,
@@ -359,11 +361,18 @@ def ask_prediction_agent(
 
     asked = (question or "").strip()
     named = (building or "").strip()
+    plan_name = (plan or "").strip()
     if named and named.lower() not in asked.lower():
         asked = (
             f"What occupancy do you predict for {named}?"
             if not asked
             else asked.rstrip(" ?") + f" for {named}?"
+        )
+    if plan_name and plan_name.lower() not in asked.lower():
+        asked = (
+            f"What is the predicted vacancy for floor plan {plan_name}?"
+            if not asked
+            else asked.rstrip(" ?") + f" for floor plan {plan_name}?"
         )
 
     ctx = None

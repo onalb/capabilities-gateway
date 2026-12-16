@@ -578,6 +578,45 @@ def test_forecast_question_loads_a_building_that_is_not_the_vault():
     assert "What occupancy do you predict for LA Cordoba?" in prompt
 
 
+def test_forecast_question_named_plan_requires_score_same_turn():
+    prompt = build_forecast_question(
+        "What is the predicted vacancy for the 2x2 F floor plan for La Cordoba?",
+        vault={"property_name": "La Cordoba", "as_of": "2021-04-20", "unit_count": 164, "occupancy_pct": 0.92, "vacant_count": 13},
+        trained=True,
+    )
+    assert "already names a floor plan" in prompt
+    assert "score_vacancy" in prompt
+    assert "successfully loaded" in prompt
+    assert "Do not ask whether they want the predicted vacancy" in prompt
+
+
+def test_ask_prediction_agent_folds_plan_into_question(monkeypatch):
+    reset_predict_state()
+    seen: dict = {}
+
+    def fake_call(url, name, arguments, client_name="x"):
+        seen["arguments"] = arguments
+        return "2x2 F is vacant with probability 12.5% as of 2021-04-20."
+
+    monkeypatch.setenv("VACANCY_MCP_URL", "https://vacancy-agent.example.test/mcp")
+    monkeypatch.setattr("capabilities_gateway.deal.forward.call_tool", fake_call)
+
+    body = json.loads(
+        ask_prediction_agent(
+            question="What is the predicted vacancy?",
+            building="La Cordoba",
+            plan="2x2 F",
+            username="tester",
+        )
+    )
+    assert body["ok"] is True
+    q = seen["arguments"]["question"]
+    assert "2x2 F" in q
+    assert "La Cordoba" in q
+    assert "score_vacancy" in q
+    assert "successfully loaded" in q
+
+
 def test_forecast_strips_skill_narration(monkeypatch):
     reset_predict_state()
 

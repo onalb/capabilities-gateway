@@ -40,6 +40,12 @@ _NEW_PREDICT_RE = re.compile(
     r"forecast occupancy"
     r")\b"
 )
+_FLOOR_PLAN_RE = re.compile(
+    r"(?is)\b("
+    r"floor\s*plan|"
+    r"\d+x\d+(?:\.\d+)?(?:\s*[A-Za-z])?"
+    r")\b"
+)
 
 _state: dict[str, dict[str, Any]] = {}
 
@@ -232,6 +238,7 @@ def build_forecast_question(
         "Do not parse, upload, or train. Do not request a rent roll file. "
         "This caller is questions-only (MCP ask_vacancy). A fit may already exist."
     ]
+    named_plan = bool(_FLOOR_PLAN_RE.search(asked))
     if label and same_as_vault and trained:
         headed = f"Score occupancy for {label}"
         if as_of:
@@ -258,6 +265,13 @@ def build_forecast_question(
             "If no building is named in the question and there is no vault property, "
             "call list_trained_properties and say which properties are trained, "
             "or ask which building to score. Do not call load_fit with an empty name."
+        )
+    if named_plan:
+        lines.append(
+            "The question already names a floor plan. After load_fit, call "
+            "score_vacancy for that plan in the same turn and reply with the "
+            "percent. Do not ask whether they want the predicted vacancy, and "
+            "do not say a floor plan was successfully loaded instead of scoring."
         )
     lines.append("Question: " + asked)
     return "\n".join(lines)
