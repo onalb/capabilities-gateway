@@ -323,7 +323,11 @@ def parse_rent_roll_file(
 
 @mcp.tool()
 def fit_vacancy(plans: list[dict], route: str = "") -> dict:
-    """Fit logistic regression from a plan table. Does not save."""
+    """Fit logistic regression from a plan table. Does not save.
+
+    plans is the plans array from parse_rent_roll_file. Pass that array
+    unchanged. Each item has plan, renovated, units, and vacant.
+    """
     return _call("fit_vacancy", {"plans": plans}, route)
 
 
@@ -341,7 +345,7 @@ def load_fit(property_name: str = "", route: str = "") -> dict:
 
 @mcp.tool()
 def save_fit(property_name: str, as_of: str, model: dict, route: str = "") -> dict:
-    """Save one building fit returned by fit_vacancy."""
+    """Save one building fit. model is the object returned by fit_vacancy, unchanged."""
     return _call("save_fit", {"property_name": property_name, "as_of": as_of, "model": model}, route)
 
 

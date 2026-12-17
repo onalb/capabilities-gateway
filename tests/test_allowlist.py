@@ -364,3 +364,12 @@ def test_vacancy_fit_roundtrip_on_its_path(client: TestClient, tmp_path, monkeyp
     assert "probability" in score
     assert score["probability"] != 0.99
     reset_store()
+
+
+def test_incomplete_plan_table_and_model_return_errors():
+    from capabilities_gateway.vacancy_math.tools import fit_vacancy, save_fit
+
+    fitted = fit_vacancy([{"plan": "A1", "renovated": 0}])
+    assert fitted["error"] == "plans_incomplete"
+    saved = save_fit("Hill", "2020-11-12", {})
+    assert saved["error"] == "model_incomplete"

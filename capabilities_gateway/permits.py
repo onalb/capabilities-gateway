@@ -152,6 +152,44 @@ def gateway_tool_schemas() -> list[dict]:
                         "filename": {"type": "string"},
                         "content_base64": {"type": "string"},
                         "renovated": {"type": "integer"},
+                        "plans": {
+                            "type": "array",
+                            "description": (
+                                "Plan table from parse_rent_roll_file. "
+                                "Pass that array unchanged."
+                            ),
+                            "items": {
+                                "type": "object",
+                                "properties": {
+                                    "plan": {"type": "string"},
+                                    "renovated": {"type": "integer"},
+                                    "units": {"type": "integer"},
+                                    "vacant": {"type": "integer"},
+                                },
+                            },
+                        },
+                        "model": {
+                            "type": "object",
+                            "description": "Object returned by fit_vacancy. Pass it unchanged.",
+                            "properties": {
+                                "reference_plan": {"type": "string"},
+                                "beta0": {"type": "number"},
+                                "beta_plan": {"type": "object"},
+                                "beta_reno": {"type": "number"},
+                                "groups": {
+                                    "type": "array",
+                                    "items": {
+                                        "type": "object",
+                                        "properties": {
+                                            "plan": {"type": "string"},
+                                            "renovated": {"type": "integer"},
+                                            "units": {"type": "integer"},
+                                            "vacant": {"type": "integer"},
+                                        },
+                                    },
+                                },
+                            },
+                        },
                     },
                 },
             }

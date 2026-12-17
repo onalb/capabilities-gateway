@@ -83,7 +83,17 @@ def parse_rent_roll_file(
 
 def fit_vacancy(plans: list[dict]) -> dict:
     """Fit logistic regression. Does not save."""
-    return fit_model(plans)
+    try:
+        return fit_model(plans or [])
+    except (KeyError, TypeError, ValueError):
+        return {
+            "ok": False,
+            "error": "plans_incomplete",
+            "text": (
+                "Each plan needs plan, renovated, units, and vacant. "
+                "Pass the plans array from parse_rent_roll_file unchanged."
+            ),
+        }
 
 
 def _trained_payload(names: list) -> dict:
@@ -196,6 +206,16 @@ def _flag(value: object) -> bool:
 
 def save_fit(property_name: str, as_of: str, model: dict) -> dict:
     """Write one building fit. model is the object returned by fit_vacancy."""
+    needed = ("reference_plan", "beta0", "beta_plan", "beta_reno", "groups")
+    if not isinstance(model, dict) or any(key not in model for key in needed):
+        return {
+            "ok": False,
+            "error": "model_incomplete",
+            "text": (
+                "model must be the object returned by fit_vacancy, "
+                "including reference_plan and groups."
+            ),
+        }
     record = without_group_probability(
         {
             "property": property_name.strip(),
