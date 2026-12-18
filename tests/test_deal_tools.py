@@ -116,6 +116,8 @@ def test_query_units_avg_sqft_ignores_non_positive():
     body = json.loads(query_units(username="ada"))
     assert body["avg_sqft"] == 750.0
     assert body["sqft_n"] == 2
+    income = json.loads(compute_income(username="ada"))
+    assert income["avg_sqft"] == 750.0
 
 
 def test_income_full_occupancy_uses_vacant_asking():
