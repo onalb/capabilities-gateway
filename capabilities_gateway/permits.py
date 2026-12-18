@@ -145,6 +145,7 @@ def gateway_tool_schemas() -> list[dict]:
                         "last_work_status": {"type": "string"},
                         "status_since_work": {"type": "boolean"},
                         "confirm": {"type": "boolean"},
+                        "all_properties": {"type": "boolean"},
                         "property_name": {"type": "string"},
                         "building": {"type": "string"},
                         "plan": {"type": "string"},
