@@ -304,7 +304,8 @@ def test_ask_prediction_agent_posts_vacancy_ask_vacancy(monkeypatch):
     assert seen["name"] == "ask_vacancy"
     question = seen["arguments"]["question"]
     assert "Call load_fit with that name" in question
-    assert "say La Cordoba is not trained" in question
+    assert "A fit returned by load_fit means this building is trained" in question
+    assert "say La Cordoba is not trained" not in question
     assert "1x1 B" not in question
     assert "do not parse" in question.lower()
     assert "what occupancy do you predict for la cordoba?" in question.lower()
@@ -350,7 +351,8 @@ def test_ask_prediction_agent_untrained_building_gets_the_not_trained_prompt(mon
     assert "plan_table" not in seen["arguments"]
     prompt = seen["arguments"]["question"]
     assert "The question names Hill" in prompt
-    assert "say Hill is not trained" in prompt
+    assert "A fit returned by load_fit means this building is trained" in prompt
+    assert "say Hill is not trained" not in prompt
     assert "transiently" not in prompt
     assert "must not call save_fit" not in prompt
 
@@ -387,7 +389,8 @@ def test_ask_prediction_agent_untrained_spoken_vault_prefix_gets_not_trained_pro
     assert "plan_table" not in seen["arguments"]
     prompt = seen["arguments"]["question"]
     assert "The question names North Court" in prompt
-    assert "say North Court is not trained" in prompt
+    assert "A fit returned by load_fit means this building is trained" in prompt
+    assert "say North Court is not trained" not in prompt
     assert "If that list contains this building, it is trained" in prompt
     assert "Score occupancy for North Court" not in prompt
 
