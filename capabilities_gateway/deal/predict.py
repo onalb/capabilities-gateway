@@ -64,13 +64,15 @@ def _generic_property_label(name: str) -> bool:
 
 
 _VAULT_FILE_SUFFIX_RE = re.compile(r"-\d{8}-\d{6}(?:\s*-\s*\d+)?$")
+_RENTROLL_PREFIX_RE = re.compile(r"^rentroll-", re.I)
+_RENT_ROLL_TAIL_RE = re.compile(r"\s+rent roll\s+\d{1,2}-\d{1,2}-\d{2,4}\b.*$", re.I)
 
 
 def _same_building(spoken: str, property_name: str) -> bool:
     """True when the spoken label is this vault roll, not another building.
 
-    Ingested names often carry a file suffix (as-of, unit count). 'Bay View
-    Gardens Apartments' still names that roll.
+    Ingested names often carry a file suffix. The building name inside that
+    suffix still names the roll.
     """
     a = (spoken or "").strip().lower()
     b = (property_name or "").strip().lower()
@@ -79,10 +81,37 @@ def _same_building(spoken: str, property_name: str) -> bool:
     return a == b or a in b or b in a
 
 
+def _question_uses_building(asked: str, label: str) -> str:
+    """Rewrite a file name in the question to the building name."""
+    if not label:
+        return asked
+    prefixed = re.compile(
+        rf"rentroll-\s*{re.escape(label)}(?:-\d{{8}}-\d{{6}}(?:\s*-\s*\d+)?)?",
+        re.I,
+    )
+    asked = prefixed.sub(label, asked)
+    stamped = re.compile(
+        rf"{re.escape(label)}-\d{{8}}-\d{{6}}(?:\s*-\s*\d+)?",
+        re.I,
+    )
+    asked = stamped.sub(label, asked)
+    titled = re.compile(
+        rf"{re.escape(label)}\s+rent roll\s+\d{{1,2}}-\d{{1,2}}-\d{{2,4}}\b[^?]*",
+        re.I,
+    )
+    return titled.sub(label, asked)
+
+
 def strip_vault_suffix(label: str) -> str:
-    """Drop ingest filename suffix so vacancy can match a trained name."""
+    """Drop a leading export prefix, as-of stamp, and unit count.
+
+    What remains is the building name, the same property as the file.
+    """
     text = (label or "").strip()
-    return _VAULT_FILE_SUFFIX_RE.sub("", text).strip() or text
+    text = _VAULT_FILE_SUFFIX_RE.sub("", text).strip()
+    text = _RENT_ROLL_TAIL_RE.sub("", text).strip()
+    text = _RENTROLL_PREFIX_RE.sub("", text).strip()
+    return text or (label or "").strip()
 
 
 def display_building_label(property_name: str, spoken: str = "") -> str:
@@ -215,6 +244,7 @@ def build_forecast_question(
     as_of = str(vault.get("as_of") or "").strip()
     asked = (question or "").strip()
     label, source = prediction_building(asked, name)
+    asked = _question_uses_building(asked, label)
     same_as_vault = bool(label) and (source == "vault" or _same_building(label, name))
     occupancy_only = bool(asked) and bool(_OCCUPANCY_ONLY_RE.match(asked))
     if occupancy_only:
@@ -253,11 +283,18 @@ def build_forecast_question(
     elif label:
         lines.append(
             f"The question names {label}. Call load_fit with that name. "
-            "If load_fit says it is not saved, call list_trained_properties and say "
-            f"{label} is not trained, listing which properties are trained. "
+            "A rent-roll file name and a trained property are the same building "
+            "when the trained name is that file name without an export prefix, "
+            "a date, a time, a unit count, or the words Rent Roll followed by "
+            "a date. "
+            "If load_fit says it is not saved, call list_trained_properties. "
+            "If that list contains this building, it is trained: call load_fit "
+            "with the trained name and do not say it is not trained. "
+            f"Say {label} is not trained, listing which properties are trained, "
+            "only when the list does not contain this building. "
             "If none are trained, say no properties are trained yet. "
             "Do not say that a skill was loaded. Do not ask for a different building "
-            "when no properties are trained. Do not substitute the vault property. "
+            "when no properties are trained. Do not substitute a different property. "
             "Do not call load_fit with an empty name."
         )
     else:

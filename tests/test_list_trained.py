@@ -45,31 +45,31 @@ def test_two_saved_fits_return_both_property_names(tmp_path, monkeypatch):
 
 
 def test_resolve_trained_name_maps_vault_filename_to_saved_property():
-    names = ["Bay View Gardens Apartments"]
+    names = ["North Court"]
+    assert (
+        resolve_trained_name("North Court-20240101-120000 - 10", names)
+        == "North Court"
+    )
     assert (
         resolve_trained_name(
-            "Bay View Gardens Apartments-20210930-040414 - 250", names
+            "RentRoll-North Court-20240101-120000 - 10", names
         )
-        == "Bay View Gardens Apartments"
+        == "North Court"
     )
-    assert resolve_trained_name("bay-view-gardens-apartments", names) == (
-        "Bay View Gardens Apartments"
-    )
-    assert resolve_trained_name("Bay View Gardens Apartments", names) == (
-        "Bay View Gardens Apartments"
-    )
-    assert resolve_trained_name("Chambers Hill", names) is None
-    assert (
-        resolve_trained_name("Bay View", ["Bay View Gardens Apartments", "Bay View Court"])
-        is None
-    )
+    assert resolve_trained_name("north-court", names) == "North Court"
+    assert resolve_trained_name("North Court", names) == "North Court"
+    assert resolve_trained_name("Other Place", names) is None
+    assert resolve_trained_name("North", ["North Court", "North Annex"]) is None
 
 
 def test_load_fit_accepts_rent_roll_filename(tmp_path, monkeypatch):
     _use_dir(monkeypatch, tmp_path)
-    DirectoryFitStore(tmp_path).save(_record("Bay View Gardens Apartments"))
-    result = load_fit("Bay View Gardens Apartments-20210930-040414 - 250")
-    assert result["property"] == "Bay View Gardens Apartments"
+    DirectoryFitStore(tmp_path).save(_record("North Court"))
+    result = load_fit("North Court-20240101-120000 - 10")
+    assert result["property"] == "North Court"
+    prefixed = load_fit("RentRoll-North Court-20240101-120000 - 10")
+    assert prefixed["property"] == "North Court"
+    assert "error" not in prefixed
     assert "error" not in result
     reset_store()
 

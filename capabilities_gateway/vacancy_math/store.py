@@ -54,11 +54,11 @@ def display_name(record: dict | None, stem: str) -> str:
 def resolve_trained_name(needle: str, names: list[str]) -> str | None:
     """Map a spoken or vault label onto one trained property.
 
-    Exact and slug matches win. A rent-roll filename that starts with a
-    trained name ('Bay View Gardens Apartments-20210930-040414 - 250')
-    resolves to that trained name. A short label that sits inside exactly
-    one trained name also resolves. Several equally plausible hits stay
-    unresolved so the caller can list them.
+    Exact and slug matches win. A filename that contains one trained name,
+    with an export prefix, an as-of stamp, or a unit count around it, resolves
+    to that trained name. A short label that sits inside exactly one trained
+    name also resolves. Several equally plausible hits stay unresolved so the
+    caller can list them.
     """
     wanted = (needle or "").strip()
     if not wanted:

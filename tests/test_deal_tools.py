@@ -361,14 +361,14 @@ def test_ask_prediction_agent_untrained_spoken_vault_prefix_gets_not_trained_pro
 
     def fake_call(url, name, arguments, client_name="x"):
         seen["arguments"] = arguments
-        return "Bay View Gardens Apartments is not trained."
+        return "North Court is not trained."
 
     monkeypatch.setenv("VACANCY_MCP_URL", "https://vacancy-agent.example.test/mcp")
     monkeypatch.setattr("capabilities_gateway.deal.forward.call_tool", fake_call)
     put_memory_roll(
         "ada",
         {
-            "property_name": "Bay View Gardens Apartments-20210930-040414 - 250",
+            "property_name": "North Court-20240101-120000 - 10",
             "as_of": "2021-05-25",
             "layout": "one_row",
             "units": [
@@ -379,16 +379,17 @@ def test_ask_prediction_agent_untrained_spoken_vault_prefix_gets_not_trained_pro
     )
     body = json.loads(
         ask_prediction_agent(
-            question="What's the predicted vacancy for Bay View Gardens Apartments?",
+            question="What's the predicted vacancy for North Court?",
             username="ada",
         )
     )
     assert body["ok"] is True
     assert "plan_table" not in seen["arguments"]
     prompt = seen["arguments"]["question"]
-    assert "The question names Bay View Gardens Apartments" in prompt
-    assert "say Bay View Gardens Apartments is not trained" in prompt
-    assert "Score occupancy for Bay View Gardens Apartments" not in prompt
+    assert "The question names North Court" in prompt
+    assert "say North Court is not trained" in prompt
+    assert "If that list contains this building, it is trained" in prompt
+    assert "Score occupancy for North Court" not in prompt
 
 
 def test_ask_prediction_agent_trained_building_scores_from_the_saved_fit(tmp_path, monkeypatch):
@@ -402,13 +403,13 @@ def test_ask_prediction_agent_trained_building_scores_from_the_saved_fit(tmp_pat
     monkeypatch.setenv("VACANCY_MCP_URL", "https://vacancy-agent.example.test/mcp")
     monkeypatch.setattr("capabilities_gateway.deal.forward.call_tool", fake_call)
     DirectoryFitStore(tmp_path).save(
-        {"property": "Bay View Gardens Apartments", "as_of": "2021-05-25", "groups": []}
+        {"property": "North Court", "as_of": "2021-05-25", "groups": []}
     )
     reset_store()
     put_memory_roll(
         "ada",
         {
-            "property_name": "Bay View Gardens Apartments-20210930-040414 - 250",
+            "property_name": "North Court-20240101-120000 - 10",
             "as_of": "2021-09-30",
             "layout": "one_row",
             "units": [
@@ -419,13 +420,13 @@ def test_ask_prediction_agent_trained_building_scores_from_the_saved_fit(tmp_pat
     )
     body = json.loads(
         ask_prediction_agent(
-            question="What occupancy do you predict for Bay View Gardens Apartments?",
+            question="What occupancy do you predict for North Court?",
             username="ada",
         )
     )
     assert body["ok"] is True
     assert "plan_table" not in seen["arguments"]
-    assert "Score occupancy for Bay View Gardens Apartments" in seen["arguments"]["question"]
+    assert "Score occupancy for North Court" in seen["arguments"]["question"]
 
 
 def test_ask_prediction_agent_skips_plan_table_for_another_building(monkeypatch):
@@ -543,18 +544,34 @@ def test_forecast_question_uses_vault_when_question_omits_the_building():
 
 def test_forecast_question_strips_vault_filename_suffix():
     prompt = build_forecast_question(
-        "What occupancy do you predict for Bay View Gardens Apartments-20210930-040414 - 250?",
+        "What occupancy do you predict for North Court-20240101-120000 - 10?",
         vault={
-            "property_name": "Bay View Gardens Apartments-20210930-040414 - 250",
-            "as_of": "2021-09-30",
-            "unit_count": 250,
+            "property_name": "North Court-20240101-120000 - 10",
+            "as_of": "2024-01-01",
+            "unit_count": 10,
             "occupancy_pct": 0.9,
-            "vacant_count": 25,
+            "vacant_count": 1,
         },
         trained=True,
     )
-    assert "Score occupancy for Bay View Gardens Apartments as of 2021-09-30" in prompt
-    assert "Score occupancy for Bay View Gardens Apartments-20210930" not in prompt
+    assert "Score occupancy for North Court as of 2024-01-01" in prompt
+    assert "Score occupancy for North Court-20240101" not in prompt
+
+
+def test_forecast_question_strips_rentroll_prefix():
+    prompt = build_forecast_question(
+        "What's the predicted vacancy for RentRoll-North Court?",
+        vault={
+            "property_name": "RentRoll-North Court-20240101-120000 - 10",
+            "as_of": "2024-01-01",
+            "unit_count": 10,
+            "occupancy_pct": 0.9,
+            "vacant_count": 1,
+        },
+        trained=True,
+    )
+    assert "Score occupancy for North Court as of 2024-01-01" in prompt
+    assert "RentRoll-North Court" not in prompt
 
 
 def test_forecast_question_loads_a_building_that_is_not_the_vault():
