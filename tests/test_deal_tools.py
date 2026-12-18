@@ -426,7 +426,9 @@ def test_ask_prediction_agent_trained_building_scores_from_the_saved_fit(tmp_pat
     )
     assert body["ok"] is True
     assert "plan_table" not in seen["arguments"]
-    assert "Score occupancy for North Court" in seen["arguments"]["question"]
+    assert "ASK which floor plan" in seen["arguments"]["question"]
+    assert "The building North Court is trained" in seen["arguments"]["question"]
+    assert "Score occupancy for North Court" not in seen["arguments"]["question"]
 
 
 def test_ask_prediction_agent_skips_plan_table_for_another_building(monkeypatch):
@@ -502,7 +504,9 @@ def test_prediction_followup_reuses_session_and_raw_text(monkeypatch):
     second = forecast("tester", "Plan A")
     assert "Which floor plan?" in first["answer"]
     assert "0.12" in second["answer"]
-    assert "Score occupancy for Fixture Towers" in prompts[0]
+    assert "ASK which floor plan" in prompts[0]
+    assert "Fixture Towers" in prompts[0]
+    assert "Score occupancy for Fixture Towers" not in prompts[0]
     assert prompts[1] == "Plan A"
     assert ids[0] == ids[1]
 
@@ -531,15 +535,19 @@ def test_forecast_question_uses_vault_when_question_omits_the_building():
         },
         trained=True,
     )
-    assert "Score occupancy for La Cordoba as of 2024-06-01" in unnamed
+    assert "ASK which floor plan" in unnamed
+    assert "The building La Cordoba is trained" in unnamed
+    assert "Score occupancy for La Cordoba" not in unnamed
     assert "for La Cordoba" in unnamed
     named = build_forecast_question(
         "What occupancy do you predict for La Cordoba?",
         vault={"property_name": "La Cordoba", "as_of": "2024-06-01", "unit_count": 164, "occupancy_pct": 0.92, "vacant_count": 13},
         trained=True,
     )
-    assert "Score occupancy for La Cordoba as of 2024-06-01" in named
-    assert "unit_count=164" in named
+    assert "ASK which floor plan" in named
+    assert "The building La Cordoba is trained" in named
+    assert "Score occupancy for La Cordoba" not in named
+    assert "unit_count=164" not in named
 
 
 def test_forecast_question_strips_vault_filename_suffix():
@@ -554,8 +562,9 @@ def test_forecast_question_strips_vault_filename_suffix():
         },
         trained=True,
     )
-    assert "Score occupancy for North Court as of 2024-01-01" in prompt
-    assert "Score occupancy for North Court-20240101" not in prompt
+    assert "ASK which floor plan" in prompt
+    assert "The building North Court is trained" in prompt
+    assert "Score occupancy for North Court" not in prompt
 
 
 def test_forecast_question_strips_rentroll_prefix():
@@ -570,7 +579,8 @@ def test_forecast_question_strips_rentroll_prefix():
         },
         trained=True,
     )
-    assert "Score occupancy for North Court as of 2024-01-01" in prompt
+    assert "ASK which floor plan" in prompt
+    assert "The building North Court is trained" in prompt
     assert "RentRoll-North Court" not in prompt
 
 

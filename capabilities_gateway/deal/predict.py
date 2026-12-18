@@ -269,7 +269,7 @@ def build_forecast_question(
         "This caller is questions-only (MCP ask_vacancy). A fit may already exist."
     ]
     named_plan = bool(_FLOOR_PLAN_RE.search(asked))
-    if label and same_as_vault and trained:
+    if label and same_as_vault and trained and named_plan:
         headed = f"Score occupancy for {label}"
         if as_of:
             headed += f" as of {as_of}"
@@ -280,6 +280,13 @@ def build_forecast_question(
             f"vacant_count={vault.get('vacant_count')}",
         ]
         lines.append("Book snapshot for context only (not a file to parse): " + "; ".join(bits) + ".")
+    elif label and same_as_vault and trained:
+        lines.append(
+            f"The building {label} is trained. Call load_fit with that name. "
+            "The question names no floor plan. After load_fit, ASK which floor plan. "
+            "List the exact plan_keys. Give no probability. Do not call score_vacancy. "
+            "Do not answer with a percent, a unit count, or the current vacant count."
+        )
     elif label:
         lines.append(
             f"The question names {label}. Call load_fit with that name. "
@@ -297,6 +304,12 @@ def build_forecast_question(
             "when no properties are trained. Do not substitute a different property. "
             "Do not call load_fit with an empty name."
         )
+        if not named_plan:
+            lines.append(
+                "If load_fit returns the fit and the question names no floor plan, "
+                "ASK which floor plan. List the exact plan_keys. Give no probability. "
+                "Do not call score_vacancy."
+            )
     else:
         lines.append(
             "If no building is named in the question and there is no vault property, "
